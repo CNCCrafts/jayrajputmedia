@@ -2443,7 +2443,7 @@
 
         if (platform.name === 'all') {
           const iconBadge = document.createElement('span');
-          iconBadge.className = `inline-flex h-8 w-8 items-center justify-center rounded-full text-sm ${platform.color}`;
+          iconBadge.className = `inline-flex h-[1.6rem] w-[1.6rem] items-center justify-center rounded-full text-[0.7rem] ${platform.color}`;
           iconBadge.setAttribute('aria-hidden', 'true');
           const icon = document.createElement('i');
           icon.className = platform.icon;
@@ -2534,7 +2534,7 @@
     function createCategoryPlatformIcon(category) {
       if (category !== 'all') return createServicePlatformIcon({ category });
       const wrapper = document.createElement('span');
-      wrapper.className = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm text-slate-600';
+      wrapper.className = 'inline-flex h-[1.4rem] w-[1.4rem] shrink-0 items-center justify-center rounded-full bg-slate-200 text-[0.7rem] text-slate-600';
       wrapper.setAttribute('aria-hidden', 'true');
       const icon = document.createElement('i');
       icon.className = 'fa-solid fa-layer-group';
@@ -2559,7 +2559,7 @@
     function createServicePlatformIcon(service) {
       const platform = getServicePlatform(service);
       const wrapper = document.createElement('span');
-      wrapper.className = `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm ${platform.color}`;
+      wrapper.className = `inline-flex h-[1.4rem] w-[1.4rem] shrink-0 items-center justify-center rounded-full text-[0.7rem] ${platform.color}`;
       wrapper.setAttribute('aria-hidden', 'true');
       const icon = document.createElement('i');
       icon.className = platform.icon;
