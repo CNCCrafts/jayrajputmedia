@@ -1645,7 +1645,7 @@
     let inhouseServices = [];
     let importedServices = [];
     let quickOrderCategory = 'all';
-    let quickPlatformFilter = 'all';
+    let quickPlatformFilter = 'instagram';
     const QUICK_ORDER_PLATFORMS = [
       { name: 'telegram', label: 'Telegram', match: /\btelegram\b/, icon: 'fa-brands fa-telegram', color: 'bg-sky-500 text-white', aliases: 'telegram tg' },
       { name: 'spotify', label: 'Spotify', match: /\bspotify\b/, icon: 'fa-brands fa-spotify', color: 'bg-green-600 text-white', aliases: 'spotify' },
@@ -2356,8 +2356,8 @@
         renderServiceDropdown('orderPackageSelect', 'orderPackageDropdown');
         renderServiceDropdown('orderProviderServiceSelect', 'orderProviderServiceDropdown');
         if (currentUser) applyPendingOrderCategory();
-        renderQuickOrderCategories(importedCats);
         renderQuickOrderPlatformFilters();
+        renderQuickOrderCategories(importedCats);
 
         filterQuickServices('');
         renderCatalogCards(inhouseServices, false);
@@ -2482,10 +2482,15 @@
       toggle.className = 'flex w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-4 py-3 text-left text-sm font-bold text-slate-800 shadow-sm transition hover:border-fbBlue focus:outline-none focus:ring-2 focus:ring-fbBlue';
       toggle.setAttribute('aria-haspopup', 'listbox');
       toggle.setAttribute('aria-expanded', 'false');
-      const selectedLabel = selectedCategory === 'all' ? 'All Categories' : selectedCategory;
+      const displayedCategory = selectedCategory === 'all' ? quickPlatformFilter : selectedCategory;
+      const selectedLabel = selectedCategory === 'all'
+        ? quickPlatformFilter === 'all'
+          ? 'All Categories'
+          : QUICK_ORDER_PLATFORMS.find(platform => platform.name === quickPlatformFilter)?.label || 'Other services'
+        : selectedCategory;
       const selectedContent = document.createElement('span');
       selectedContent.className = 'flex min-w-0 flex-1 items-center gap-2';
-      selectedContent.append(createCategoryPlatformIcon(selectedCategory));
+      selectedContent.append(createCategoryPlatformIcon(displayedCategory));
       const selectedText = document.createElement('span');
       selectedText.className = 'min-w-0 flex-1 truncate';
       selectedText.textContent = selectedLabel || 'Select a category';
