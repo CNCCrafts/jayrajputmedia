@@ -2435,7 +2435,7 @@
         button.title = platform.label || platform.name;
         button.setAttribute('aria-label', platform.label || platform.name);
         button.setAttribute('aria-pressed', String(quickPlatformFilter === platform.name));
-        button.className = `flex aspect-square items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-fbBlue ${
+        button.className = `flex aspect-square w-4/5 justify-self-center items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-fbBlue ${
           quickPlatformFilter === platform.name
             ? 'border-fbBlue bg-blue-50 shadow-sm dark:bg-blue-950/40'
             : 'border-slate-200 bg-slate-50 hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700'
