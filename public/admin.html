@@ -1253,14 +1253,14 @@
       const token = localStorage.getItem('jr_admin_token');
       try {
         const endpoint = type === 'all' ? '/api/admin/services/deduplicate-all' : '/api/admin/services/deduplicate';
-        const res = await fetch(endpoint, {
+        const res = await fetch(`${endpoint}/preview`, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` }
         });
         const data = await res.json();
         if (data.error) return alert(data.error);
         
-        const count = data.deleted || 0;
+        const count = data.count || 0;
         if (count === 0) {
           alert('No duplicates found.');
           return;

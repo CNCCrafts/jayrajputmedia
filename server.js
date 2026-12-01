@@ -1308,20 +1308,53 @@ async function syncProviderServices(provider) {
   return { added, updated, total: list.length };
 }
 
-// Remove duplicate services keeping the newest entry
+function duplicateServiceExistsSql(serviceAlias, inHouseOnly) {
+  return `EXISTS (
+    SELECT 1
+    FROM services newer
+    WHERE newer.id > ${serviceAlias}.id
+      AND LOWER(TRIM(newer.name)) IS NOT DISTINCT FROM LOWER(TRIM(${serviceAlias}.name))
+      AND LOWER(TRIM(newer.category)) IS NOT DISTINCT FROM LOWER(TRIM(${serviceAlias}.category))
+      ${inHouseOnly ? 'AND newer.provider_id IS NULL' : ''}
+  )`;
+}
+
+app.post('/api/admin/services/deduplicate/preview', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT COUNT(*) AS count
+      FROM services s
+      WHERE s.provider_id IS NULL
+        AND ${duplicateServiceExistsSql('s', true)}
+    `);
+    res.json({ count: Number(result.rows[0].count) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Remove duplicate in-house services while keeping the newest entry
 app.post('/api/admin/services/deduplicate', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(`
-      DELETE FROM services
-      WHERE id NOT IN (
-        SELECT MAX(id)
-        FROM services
-        GROUP BY LOWER(TRIM(name)), LOWER(TRIM(category))
-        HAVING COUNT(*) > 1
-      )
-      AND provider_id IS NULL
+      DELETE FROM services s
+      WHERE s.provider_id IS NULL
+        AND ${duplicateServiceExistsSql('s', true)}
     `);
     res.json({ deleted: result.rowCount, message: `Removed ${result.rowCount} duplicate in-house services.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/services/deduplicate-all/preview', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT COUNT(*) AS count
+      FROM services s
+      WHERE ${duplicateServiceExistsSql('s', false)}
+    `);
+    res.json({ count: Number(result.rows[0].count) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1330,13 +1363,8 @@ app.post('/api/admin/services/deduplicate', authenticateToken, requireAdmin, asy
 app.post('/api/admin/services/deduplicate-all', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(`
-      DELETE FROM services
-      WHERE id NOT IN (
-        SELECT MAX(id)
-        FROM services
-        GROUP BY LOWER(TRIM(name)), LOWER(TRIM(category))
-        HAVING COUNT(*) > 1
-      )
+      DELETE FROM services s
+      WHERE ${duplicateServiceExistsSql('s', false)}
     `);
     res.json({ deleted: result.rowCount, message: `Removed ${result.rowCount} duplicate services.` });
   } catch (err) {
