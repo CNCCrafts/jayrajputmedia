@@ -461,27 +461,27 @@
               </h2>
               <span id="serviceCountBadge" class="text-xs bg-gold/20 text-gold border border-gold/40 px-3 py-1 rounded-full font-bold">0 Services</span>
             </div>
-            <div class="mb-5 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
+            <div class="mb-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/50">
               <div class="flex flex-wrap items-end gap-3">
-                <label class="flex min-w-[190px] flex-1 flex-col gap-1 text-xs text-slate-400">
+                <label class="flex min-w-[190px] flex-1 flex-col gap-1 text-xs font-bold text-slate-700 dark:text-slate-300">
                   Provider
-                  <select id="serviceProviderFilter" onchange="renderFilteredAdminServices()" class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">
+                  <select id="serviceProviderFilter" onchange="renderFilteredAdminServices()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
                     <option value="all">All providers</option>
                     <option value="inhouse">In-house packages</option>
                   </select>
                 </label>
-                <label class="flex min-w-[190px] flex-1 flex-col gap-1 text-xs text-slate-400">
+                <label class="flex min-w-[190px] flex-1 flex-col gap-1 text-xs font-bold text-slate-700 dark:text-slate-300">
                   Platform
-                  <select id="serviceCategoryFilter" onchange="renderFilteredAdminServices()" class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">
+                  <select id="serviceCategoryFilter" onchange="renderFilteredAdminServices()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
                     <option value="">All platforms</option>
                   </select>
                 </label>
-                <button id="deleteFilteredServicesButton" type="button" onclick="deleteFilteredServices()" disabled class="rounded-xl border border-red-500/40 bg-red-600/10 px-4 py-2 text-xs font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">
+                <button id="deleteFilteredServicesButton" type="button" onclick="deleteFilteredServices()" disabled class="rounded-xl border border-red-300 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-70 dark:border-red-500/40 dark:bg-red-600/10 dark:text-red-300">
                   <i class="fa-solid fa-trash-can mr-1"></i> Delete filtered services
                 </button>
-                <span id="serviceFilterCount" class="text-xs text-slate-400">Showing all services</span>
+                <span id="serviceFilterCount" class="text-xs font-semibold text-slate-700 dark:text-slate-300">Showing all services</span>
               </div>
-              <p class="mt-2 text-[10px] text-slate-500">Choose a provider or platform before bulk deleting. Provider service edits are preserved during imports.</p>
+              <p class="mt-2 text-xs font-medium text-slate-600 dark:text-slate-400">Choose a provider or platform before bulk deleting. Provider service edits are preserved during imports.</p>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <section class="min-w-0 rounded-2xl border border-slate-800 overflow-hidden">
