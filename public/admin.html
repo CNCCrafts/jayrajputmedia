@@ -461,16 +461,27 @@
               </h2>
               <span id="serviceCountBadge" class="text-xs bg-gold/20 text-gold border border-gold/40 px-3 py-1 rounded-full font-bold">0 Services</span>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div class="flex flex-wrap gap-2">
-                <button onclick="deduplicateAllServices()" class="px-3 py-2 bg-red-600/20 text-red-400 border border-red-500/40 rounded-xl text-xs font-bold hover:bg-red-600 hover:text-white transition">
-                  <i class="fa-solid fa-trash-can mr-1"></i> Remove All Duplicates
+            <div class="mb-5 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
+              <div class="flex flex-wrap items-end gap-3">
+                <label class="flex min-w-[190px] flex-1 flex-col gap-1 text-xs text-slate-400">
+                  Provider
+                  <select id="serviceProviderFilter" onchange="renderFilteredAdminServices()" class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">
+                    <option value="all">All providers</option>
+                    <option value="inhouse">In-house packages</option>
+                  </select>
+                </label>
+                <label class="flex min-w-[190px] flex-1 flex-col gap-1 text-xs text-slate-400">
+                  Platform
+                  <select id="serviceCategoryFilter" onchange="renderFilteredAdminServices()" class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">
+                    <option value="">All platforms</option>
+                  </select>
+                </label>
+                <button id="deleteFilteredServicesButton" type="button" onclick="deleteFilteredServices()" disabled class="rounded-xl border border-red-500/40 bg-red-600/10 px-4 py-2 text-xs font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">
+                  <i class="fa-solid fa-trash-can mr-1"></i> Delete filtered services
                 </button>
-                <button onclick="deduplicateInHouseServices()" class="px-3 py-2 bg-amber-600/20 text-amber-400 border border-amber-500/40 rounded-xl text-xs font-bold hover:bg-amber-600 hover:text-white transition">
-                  <i class="fa-solid fa-copy mr-1"></i> Remove In-House Duplicates
-                </button>
+                <span id="serviceFilterCount" class="text-xs text-slate-400">Showing all services</span>
               </div>
-              <span class="text-[10px] text-slate-500">Edit imported services here; saved overrides are preserved during provider imports.</span>
+              <p class="mt-2 text-[10px] text-slate-500">Choose a provider or platform before bulk deleting. Provider service edits are preserved during imports.</p>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <section class="min-w-0 rounded-2xl border border-slate-800 overflow-hidden">
@@ -877,26 +888,6 @@
     </div>
   </div>
 
-  <!-- Deduplication Confirmation Modal -->
-  <div id="dedupModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-darkCard w-full max-w-lg rounded-3xl border border-slate-200 dark:border-darkBorder shadow-2xl p-6 sm:p-8 space-y-5">
-      <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-900/40 text-red-600 flex items-center justify-center text-lg">
-          <i class="fa-solid fa-triangle-exclamation"></i>
-        </div>
-        <h3 class="text-lg font-black text-slate-900 dark:text-white">Confirm Deduplication</h3>
-      </div>
-      <p class="text-sm text-slate-600 dark:text-slate-300">This action will permanently delete <span id="dedupCount" class="font-black text-red-600">0</span> duplicate services. Only the newest entry per name + category will be kept.</p>
-      <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-4">
-        <p class="text-xs text-slate-500 dark:text-slate-400">This cannot be undone. Make sure you have a backup if needed.</p>
-      </div>
-      <div class="flex items-center space-x-3 pt-2">
-        <button onclick="confirmDeduplicate()" class="flex-1 py-3 bg-red-600 text-white font-bold rounded-2xl hover:bg-red-700 transition text-sm">Yes, Delete Duplicates</button>
-        <button onclick="closeDedupModal()" class="flex-1 py-3 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold rounded-2xl hover:bg-slate-300 dark:hover:bg-slate-600 transition text-sm">Cancel</button>
-      </div>
-    </div>
-   </div>
-
    <!-- Service Selection Modal -->
    <div id="serviceSelectModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
      <div class="bg-white dark:bg-darkCard w-full max-w-3xl rounded-3xl border border-slate-200 dark:border-darkBorder shadow-2xl max-h-[90vh] flex flex-col">
@@ -1247,76 +1238,6 @@
       }
     }
 
-    let deduplicateTarget = null;
-
-    async function previewDeduplicate(type) {
-      const token = localStorage.getItem('jr_admin_token');
-      try {
-        const endpoint = type === 'all' ? '/api/admin/services/deduplicate-all' : '/api/admin/services/deduplicate';
-        const res = await fetch(`${endpoint}/preview`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (data.error) return alert(data.error);
-        
-        const count = data.count || 0;
-        if (count === 0) {
-          alert('No duplicates found.');
-          return;
-        }
-        
-        deduplicateTarget = endpoint;
-        document.getElementById('dedupCount').innerText = count;
-        document.getElementById('dedupModal').classList.remove('hidden');
-      } catch (err) {
-        alert('Deduplication preview failed: ' + err.message);
-      }
-    }
-
-    async function confirmDeduplicate() {
-      if (!deduplicateTarget) return;
-      
-      const token = localStorage.getItem('jr_admin_token');
-      try {
-        const res = await fetch(deduplicateTarget, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (data.error) return alert(data.error);
-        
-        alert(data.message || `Removed ${data.deleted} duplicates.`);
-        closeDedupModal();
-        loadAdminServices();
-      } catch (err) {
-        alert('Deduplication failed: ' + err.message);
-      }
-    }
-
-    function closeDedupModal() {
-      document.getElementById('dedupModal').classList.add('hidden');
-      deduplicateTarget = null;
-    }
-
-    async function deduplicateAllServices() {
-      await previewDeduplicate('all');
-    }
-
-    async function deduplicateInHouseServices() {
-      await previewDeduplicate('inhouse');
-    }
-
-    // Disable deduplication buttons during operation to prevent double-clicks
-    function setDedupButtonsEnabled(enabled) {
-      const btns = document.querySelectorAll('button[onclick*="deduplicate"]');
-      btns.forEach(btn => {
-        btn.disabled = !enabled;
-        btn.style.pointerEvents = enabled ? 'auto' : 'none';
-        btn.style.opacity = enabled ? '1' : '0.5';
-      });
-    }
-
     let previewServices = [];
     let selectedServiceIds = new Set();
     let previewMarkupPercent = 0;
@@ -1482,30 +1403,118 @@
         document.getElementById('inHouseServiceCount').innerText = `${inHouseServices.length} packages`;
         document.getElementById('providerServiceCount').innerText = `${providerServices.length} services`;
 
-        const renderServiceRows = services => services.length ? services.map(s => `
-          <tr class="hover:bg-slate-900/50">
-            <td class="p-3 font-mono text-gold font-bold">#${s.id}</td>
-            <td class="p-3 font-semibold text-slate-200">${s.category}</td>
-            <td class="p-3">${s.name}</td>
-            <td class="p-3 text-slate-600 font-mono">${s.cost_per_1000 == null ? '—' : `₹${Number(s.cost_per_1000).toFixed(4)}`}</td>
-            <td class="p-3 text-gold font-mono font-bold">₹${Number(s.rate_per_1000).toFixed(4)}${s.pricing_type === 'per_unit' ? '/unit' : '/1k'}</td>
-            <td class="p-3 text-xs text-slate-400">${s.min_quantity} - ${s.max_quantity}</td>
-            <td class="p-3">${s.image
-              ? `<div class="w-28 h-16 flex items-center justify-center bg-slate-950/60 rounded-lg overflow-hidden border border-slate-700"><img src="${s.image}" alt="${s.name}" loading="lazy" class="w-full h-full object-cover object-center" onerror="this.closest('div').innerHTML='<span class=\'text-slate-500 text-xs\'>none</span>'"></div>`
-              : '<span class="text-slate-500 text-xs">none</span>'}</td>
-            <td class="p-3 text-xs">${s.provider_id
-              ? `<span class="text-gold font-bold">${(providersList.find(p => p.id === s.provider_id) || {}).name || 'Provider'}</span>`
-              : '<span class="text-slate-500">Own</span>'}</td>
-            <td class="p-3 text-center space-x-2">
-              <button onclick="startEditService(${s.id})" class="px-3 py-1 bg-brandBlue/20 text-brandBlue border border-brandBlue/30 rounded-lg text-xs hover:bg-brandBlue hover:text-white transition">Edit</button>
-              <button onclick="deleteService(${s.id})" class="px-3 py-1 bg-red-600/20 text-red-400 border border-red-500/30 rounded-lg text-xs hover:bg-red-600 hover:text-white transition">Delete</button>
-            </td>
-          </tr>
-        `).join('') : '<tr><td colspan="9" class="p-5 text-center text-xs text-slate-500">No packages in this section.</td></tr>';
-        document.getElementById('inHouseServicesTbody').innerHTML = renderServiceRows(inHouseServices);
-        document.getElementById('providerServicesTbody').innerHTML = renderServiceRows(providerServices);
+        populateServiceFilters();
+        renderFilteredAdminServices();
       } catch (err) {
         console.error(err);
+      }
+    }
+
+    function populateServiceFilters() {
+      const providerFilter = document.getElementById('serviceProviderFilter');
+      const currentProvider = providerFilter.value;
+      providerFilter.innerHTML = '<option value="all">All providers</option><option value="inhouse">In-house packages</option>' +
+        providersList.map(provider => `<option value="${provider.id}">${escapeHtml(provider.name)}</option>`).join('');
+      if ([...providerFilter.options].some(option => option.value === currentProvider)) {
+        providerFilter.value = currentProvider;
+      }
+
+      const categoryFilter = document.getElementById('serviceCategoryFilter');
+      const currentCategory = categoryFilter.value;
+      const categories = [...new Set(adminServicesList.map(service => service.category).filter(Boolean))].sort();
+      categoryFilter.innerHTML = '<option value="">All platforms</option>' +
+        categories.map(category => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join('');
+      if (categories.includes(currentCategory)) categoryFilter.value = currentCategory;
+    }
+
+    function renderFilteredAdminServices() {
+      const filteredServices = getFilteredAdminServices();
+      const inHouseServices = filteredServices.filter(service => !service.provider_id);
+      const providerServices = filteredServices.filter(service => service.provider_id);
+
+      const renderServiceRows = services => services.length ? services.map(s => `
+        <tr class="hover:bg-slate-900/50">
+          <td class="p-3 font-mono text-gold font-bold">#${s.id}</td>
+          <td class="p-3 font-semibold text-slate-200">${s.category}</td>
+          <td class="p-3">${s.name}</td>
+          <td class="p-3 text-slate-600 font-mono">${s.cost_per_1000 == null ? '—' : `₹${Number(s.cost_per_1000).toFixed(4)}`}</td>
+          <td class="p-3 text-gold font-mono font-bold">₹${Number(s.rate_per_1000).toFixed(4)}${s.pricing_type === 'per_unit' ? '/unit' : '/1k'}</td>
+          <td class="p-3 text-xs text-slate-400">${s.min_quantity} - ${s.max_quantity}</td>
+          <td class="p-3">${s.image
+            ? `<div class="w-28 h-16 flex items-center justify-center bg-slate-950/60 rounded-lg overflow-hidden border border-slate-700"><img src="${s.image}" alt="${s.name}" loading="lazy" class="w-full h-full object-cover object-center" onerror="this.closest('div').innerHTML='<span class=\'text-slate-500 text-xs\'>none</span>'"></div>`
+            : '<span class="text-slate-500 text-xs">none</span>'}</td>
+          <td class="p-3 text-xs">${s.provider_id
+            ? `<span class="text-gold font-bold">${(providersList.find(p => p.id === s.provider_id) || {}).name || 'Provider'}</span>`
+            : '<span class="text-slate-500">Own</span>'}</td>
+          <td class="p-3 text-center space-x-2">
+            <button onclick="startEditService(${s.id})" class="px-3 py-1 bg-brandBlue/20 text-brandBlue border border-brandBlue/30 rounded-lg text-xs hover:bg-brandBlue hover:text-white transition">Edit</button>
+            <button onclick="deleteService(${s.id})" class="px-3 py-1 bg-red-600/20 text-red-400 border border-red-500/30 rounded-lg text-xs hover:bg-red-600 hover:text-white transition">Delete</button>
+          </td>
+        </tr>
+      `).join('') : '<tr><td colspan="9" class="p-5 text-center text-xs text-slate-500">No packages in this section.</td></tr>';
+      document.getElementById('inHouseServicesTbody').innerHTML = renderServiceRows(inHouseServices);
+      document.getElementById('providerServicesTbody').innerHTML = renderServiceRows(providerServices);
+      document.getElementById('inHouseServiceCount').innerText = `${inHouseServices.length} packages`;
+      document.getElementById('providerServiceCount').innerText = `${providerServices.length} services`;
+      document.getElementById('serviceFilterCount').innerText = `Showing ${filteredServices.length} of ${adminServicesList.length} services`;
+
+      const providerValue = document.getElementById('serviceProviderFilter').value;
+      const categoryValue = document.getElementById('serviceCategoryFilter').value;
+      const hasFilter = providerValue !== 'all' || Boolean(categoryValue);
+      const deleteButton = document.getElementById('deleteFilteredServicesButton');
+      deleteButton.disabled = !hasFilter || filteredServices.length === 0;
+      deleteButton.title = hasFilter ? `${filteredServices.length} matching service(s)` : 'Choose a provider or platform first';
+    }
+
+    function getFilteredAdminServices() {
+      const providerValue = document.getElementById('serviceProviderFilter').value;
+      const categoryValue = document.getElementById('serviceCategoryFilter').value;
+      return adminServicesList.filter(service => {
+        const providerMatches = providerValue === 'all'
+          || (providerValue === 'inhouse' && !service.provider_id)
+          || String(service.provider_id) === providerValue;
+        return providerMatches && (!categoryValue || service.category === categoryValue);
+      });
+    }
+
+    async function deleteFilteredServices() {
+      const providerValue = document.getElementById('serviceProviderFilter').value;
+      const categoryValue = document.getElementById('serviceCategoryFilter').value;
+      if (providerValue === 'all' && !categoryValue) {
+        return alert('Choose a provider or platform before deleting filtered services.');
+      }
+
+      const filteredServices = getFilteredAdminServices();
+      if (!filteredServices.length) return alert('No services match these filters.');
+
+      const providerName = providerValue === 'all'
+        ? 'all providers'
+        : providerValue === 'inhouse'
+          ? 'in-house packages'
+          : (providersList.find(provider => String(provider.id) === providerValue) || {}).name || 'selected provider';
+      const platformName = categoryValue ? ` on ${categoryValue}` : '';
+      if (!confirm(`Permanently delete ${filteredServices.length} service(s) from ${providerName}${platformName}? This cannot be undone.`)) return;
+
+      const token = localStorage.getItem('jr_admin_token');
+      const body = {};
+      if (providerValue !== 'all') body.provider_id = providerValue;
+      if (categoryValue) body.category = categoryValue;
+      const deleteButton = document.getElementById('deleteFilteredServicesButton');
+      deleteButton.disabled = true;
+
+      try {
+        const response = await fetch('/api/admin/services', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify(body)
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not delete filtered services.');
+        alert(`Deleted ${data.deleted} service(s).`);
+        await loadAdminServices();
+      } catch (err) {
+        alert('Bulk delete failed: ' + err.message);
+        renderFilteredAdminServices();
       }
     }
 
@@ -2449,6 +2458,10 @@
       try {
         const res = await fetch('/api/admin/providers', { headers: { 'Authorization': `Bearer ${token}` } });
         providersList = await res.json();
+        if (document.getElementById('serviceProviderFilter')) {
+          populateServiceFilters();
+          renderFilteredAdminServices();
+        }
 
         const tbody = document.getElementById('providersTbody');
         if (!providersList.length) {

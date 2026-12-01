@@ -1132,6 +1132,39 @@ app.delete('/api/admin/services/:id', authenticateToken, requireAdmin, async (re
   res.json({ success: true, message: 'Service deleted successfully.' });
 });
 
+app.delete('/api/admin/services', authenticateToken, requireAdmin, async (req, res) => {
+  const conditions = [];
+  const values = [];
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const providerId = body.provider_id;
+  const category = body.category;
+
+  if (providerId === 'inhouse') {
+    conditions.push('provider_id IS NULL');
+  } else if (providerId !== undefined && providerId !== 'all') {
+    if (!/^\d+$/.test(String(providerId)) || !Number.isSafeInteger(Number(providerId)) || Number(providerId) < 1) {
+      return res.status(400).json({ error: 'Choose a valid provider.' });
+    }
+    values.push(Number(providerId));
+    conditions.push(`provider_id = $${values.length}`);
+  }
+
+  if (category !== undefined) {
+    if (typeof category !== 'string' || !category.trim()) {
+      return res.status(400).json({ error: 'Choose a valid platform.' });
+    }
+    values.push(category.trim());
+    conditions.push(`category = $${values.length}`);
+  }
+
+  if (!conditions.length) {
+    return res.status(400).json({ error: 'Choose a provider or platform filter before deleting services.' });
+  }
+
+  const result = await pool.query(`DELETE FROM services WHERE ${conditions.join(' AND ')}`, values);
+  res.json({ success: true, deleted: result.rowCount });
+});
+
 // Available card images for the services catalog
 app.get('/api/admin/service-images', authenticateToken, requireAdmin, (req, res) => {
   const dir = path.join(__dirname, 'public', 'images', 'services');
@@ -1307,70 +1340,6 @@ async function syncProviderServices(provider) {
 
   return { added, updated, total: list.length };
 }
-
-function duplicateServiceExistsSql(serviceAlias, inHouseOnly) {
-  return `EXISTS (
-    SELECT 1
-    FROM services newer
-    WHERE newer.id > ${serviceAlias}.id
-      AND LOWER(TRIM(newer.name)) IS NOT DISTINCT FROM LOWER(TRIM(${serviceAlias}.name))
-      AND LOWER(TRIM(newer.category)) IS NOT DISTINCT FROM LOWER(TRIM(${serviceAlias}.category))
-      ${inHouseOnly ? 'AND newer.provider_id IS NULL' : ''}
-  )`;
-}
-
-app.post('/api/admin/services/deduplicate/preview', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT COUNT(*) AS count
-      FROM services s
-      WHERE s.provider_id IS NULL
-        AND ${duplicateServiceExistsSql('s', true)}
-    `);
-    res.json({ count: Number(result.rows[0].count) });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Remove duplicate in-house services while keeping the newest entry
-app.post('/api/admin/services/deduplicate', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(`
-      DELETE FROM services s
-      WHERE s.provider_id IS NULL
-        AND ${duplicateServiceExistsSql('s', true)}
-    `);
-    res.json({ deleted: result.rowCount, message: `Removed ${result.rowCount} duplicate in-house services.` });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/admin/services/deduplicate-all/preview', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT COUNT(*) AS count
-      FROM services s
-      WHERE ${duplicateServiceExistsSql('s', false)}
-    `);
-    res.json({ count: Number(result.rows[0].count) });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/admin/services/deduplicate-all', authenticateToken, requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(`
-      DELETE FROM services s
-      WHERE ${duplicateServiceExistsSql('s', false)}
-    `);
-    res.json({ deleted: result.rowCount, message: `Removed ${result.rowCount} duplicate services.` });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
 
 // Pushes a locally created order to the upstream panel that supplies its service
 async function forwardOrderToProvider(orderId) {

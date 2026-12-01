@@ -36,7 +36,7 @@ Administrators can edit the homepage's Latest News (one item per line), upload a
 
 ## Provider services
 
-Provider services can be edited from **Admin Portal → Services**. Admin edits are retained when provider services are imported or synced again; provider cost updates continue to sync.
+Provider services can be managed from **Admin Portal → Services**. Filter the service list by provider and/or platform to inspect matching rows or bulk-delete only those matches; bulk deletion requires at least one filter and confirmation. Admin edits are retained when provider services are imported or synced again; provider cost updates continue to sync.
 
 ## In-house package pricing and order details
 
