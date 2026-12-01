@@ -342,7 +342,15 @@
                 <button type="submit" class="shrink-0 px-4 py-2 bg-gold text-black rounded-xl text-xs font-bold hover:brightness-110">Add</button>
               </form>
             </div>
-            <div id="adminCategoriesList" class="flex flex-wrap gap-2 text-xs text-slate-300">Loading categories...</div>
+            <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+              <select id="manageCategorySelect" aria-label="Select category to manage" class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-gold">
+                <option value="">Loading categories...</option>
+              </select>
+              <div class="flex gap-2">
+                <button id="renameCategoryButton" type="button" onclick="renameSelectedCategory()" disabled class="px-4 py-2 bg-blue-600/20 text-blue-300 border border-blue-500/30 rounded-xl text-xs font-bold hover:bg-blue-600 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed">Rename</button>
+                <button id="deleteCategoryButton" type="button" onclick="deleteSelectedCategory()" disabled class="px-4 py-2 bg-red-600/20 text-red-300 border border-red-500/30 rounded-xl text-xs font-bold hover:bg-red-600 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed">Delete</button>
+              </div>
+            </div>
           </section>
 
           <section class="bg-cardBg border border-gold/30 p-6 md:p-8 rounded-3xl shadow-xl">
@@ -951,17 +959,33 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load categories.');
       adminCategories = Array.isArray(data.categories) ? data.categories : [];
-      const container = document.getElementById('adminCategoriesList');
-      container.innerHTML = adminCategories.length
-        ? adminCategories.map(category => `
-          <div class="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950/60 px-3 py-2">
-            <span class="font-semibold">${escapeHtml(category.name)}</span>
-            <button type="button" onclick="renameCategory(${category.id})" class="text-blue-300 hover:text-blue-200" aria-label="Rename ${escapeHtml(category.name)}">Rename</button>
-            <button type="button" onclick="deleteCategory(${category.id})" class="text-red-300 hover:text-red-200" aria-label="Delete ${escapeHtml(category.name)}">Delete</button>
-          </div>
-        `).join('')
-        : '<p class="text-slate-400">No categories yet. Add one above.</p>';
+      const selector = document.getElementById('manageCategorySelect');
+      const previousSelection = selector.value;
+      selector.innerHTML = adminCategories.length
+        ? '<option value="">Select a category to manage...</option>' +
+          adminCategories.map(category => `<option value="${category.id}">${escapeHtml(category.name)}</option>`).join('')
+        : '<option value="">No categories yet. Add one above.</option>';
+      if (adminCategories.some(category => String(category.id) === previousSelection)) selector.value = previousSelection;
+      const hasSelection = Boolean(selector.value);
+      document.getElementById('renameCategoryButton').disabled = !hasSelection;
+      document.getElementById('deleteCategoryButton').disabled = !hasSelection;
       populateCategoryDropdowns();
+    }
+
+    document.getElementById('manageCategorySelect').addEventListener('change', event => {
+      const hasSelection = Boolean(event.target.value);
+      document.getElementById('renameCategoryButton').disabled = !hasSelection;
+      document.getElementById('deleteCategoryButton').disabled = !hasSelection;
+    });
+
+    function renameSelectedCategory() {
+      const id = Number(document.getElementById('manageCategorySelect').value);
+      if (id) renameCategory(id);
+    }
+
+    function deleteSelectedCategory() {
+      const id = Number(document.getElementById('manageCategorySelect').value);
+      if (id) deleteCategory(id);
     }
 
     async function createCategory(event) {
@@ -1612,13 +1636,18 @@
     async function deleteService(id) {
       if (!confirm(`Delete package #${id}?`)) return;
       const token = localStorage.getItem('jr_admin_token');
+      try {
       const res = await fetch(`/api/admin/services/${id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
-      alert(data.message);
-      loadAdminServices();
+      if (!res.ok) return alert(data.error || 'Could not delete service.');
+      alert(data.message || 'Service deleted successfully.');
+      await loadAdminServices();
+      } catch (error) {
+        alert(error.message || 'Could not delete service.');
+      }
     }
 
     // ==================== ADMIN DASHBOARD ====================
@@ -2842,5 +2871,6 @@
     normalizeAdminTabPanels();
     initializeAdminTopScrollbars();
     window.addEventListener('DOMContentLoaded', checkAdminAuth);  </script>
+  <script src="/action-buffering.js"></script>
 </body>
 </html>

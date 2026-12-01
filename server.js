@@ -1127,9 +1127,45 @@ app.post('/api/admin/services/images', authenticateToken, requireAdmin, async (r
   res.status(400).json({ error: 'Provide assignments[] or a category + image.' });
 });
 
+async function deleteCategoryIfUnused(client, category) {
+  if (!category || !category.trim()) return;
+  await client.query(
+    `DELETE FROM categories c
+     WHERE LOWER(TRIM(c.name)) = LOWER(TRIM($1))
+       AND NOT EXISTS (
+         SELECT 1 FROM services s
+         WHERE LOWER(TRIM(s.category)) = LOWER(TRIM(c.name))
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM provider_services ps
+         WHERE LOWER(TRIM(ps.category)) = LOWER(TRIM(c.name))
+       )`,
+    [category]
+  );
+}
+
 app.delete('/api/admin/services/:id', authenticateToken, requireAdmin, async (req, res) => {
-  await pool.query('DELETE FROM services WHERE id = $1', [req.params.id]);
-  res.json({ success: true, message: 'Service deleted successfully.' });
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid service id.' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const deleted = await client.query('DELETE FROM services WHERE id = $1 RETURNING category', [id]);
+    if (!deleted.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Service not found.' });
+    }
+    await deleteCategoryIfUnused(client, deleted.rows[0].category);
+    await client.query('COMMIT');
+    res.json({ success: true, message: 'Service deleted successfully.' });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Admin service deletion failed:', error);
+    res.status(500).json({ error: 'Could not delete service.' });
+  } finally {
+    client.release();
+  }
 });
 
 app.delete('/api/admin/services', authenticateToken, requireAdmin, async (req, res) => {
@@ -1161,8 +1197,26 @@ app.delete('/api/admin/services', authenticateToken, requireAdmin, async (req, r
     return res.status(400).json({ error: 'Choose a provider or platform filter before deleting services.' });
   }
 
-  const result = await pool.query(`DELETE FROM services WHERE ${conditions.join(' AND ')}`, values);
-  res.json({ success: true, deleted: result.rowCount });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const affectedCategories = await client.query(
+      `SELECT DISTINCT category FROM services WHERE ${conditions.join(' AND ')}`,
+      values
+    );
+    const result = await client.query(`DELETE FROM services WHERE ${conditions.join(' AND ')}`, values);
+    for (const row of affectedCategories.rows) {
+      await deleteCategoryIfUnused(client, row.category);
+    }
+    await client.query('COMMIT');
+    res.json({ success: true, deleted: result.rowCount });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Admin bulk service deletion failed:', error);
+    res.status(500).json({ error: 'Could not delete filtered services.' });
+  } finally {
+    client.release();
+  }
 });
 
 // Available card images for the services catalog
@@ -1665,6 +1719,10 @@ app.post('/api/admin/providers/:id/refresh-cache', authenticateToken, requireAdm
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const previousCategories = await client.query(
+        'SELECT DISTINCT category FROM provider_services WHERE provider_id = $1',
+        [provider.rows[0].id]
+      );
       await client.query('DELETE FROM provider_services WHERE provider_id = $1', [provider.rows[0].id]);
 
       for (const item of list) {
@@ -1687,6 +1745,9 @@ app.post('/api/admin/providers/:id/refresh-cache', authenticateToken, requireAdm
         );
       }
 
+      for (const row of previousCategories.rows) {
+        await deleteCategoryIfUnused(client, row.category);
+      }
       await client.query('UPDATE upstream_providers SET last_sync_at = CURRENT_TIMESTAMP WHERE id = $1', [provider.rows[0].id]);
       await client.query('COMMIT');
     } catch (err) {
@@ -1870,8 +1931,15 @@ app.delete('/api/admin/providers/:id', authenticateToken, requireAdmin, async (r
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const cachedCategories = await client.query(
+      'SELECT DISTINCT category FROM provider_services WHERE provider_id = $1',
+      [provider.rows[0].id]
+    );
     await client.query('UPDATE services SET status = $1 WHERE provider_id = $2', ['inactive', provider.rows[0].id]);
     await client.query('DELETE FROM upstream_providers WHERE id = $1', [provider.rows[0].id]);
+    for (const row of cachedCategories.rows) {
+      await deleteCategoryIfUnused(client, row.category);
+    }
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
