@@ -78,11 +78,19 @@
         return false;
       }
 
+      if (!data.payment_session_id) {
+        throw new Error('Cashfree did not return a payment session. Please try again or contact support.');
+      }
+
       const cashfree = Cashfree({ mode: "production" });
-      cashfree.checkout({
+      const checkoutResult = await cashfree.checkout({
         paymentSessionId: data.payment_session_id,
-        redirectTarget: "_self"
+        redirectTarget: "_modal"
       });
+      if (checkoutResult?.error) {
+        const detail = checkoutResult.error.message || checkoutResult.error;
+        throw new Error(`Cashfree checkout could not open: ${detail}`);
+      }
 
       return true;
     } catch (err) {
