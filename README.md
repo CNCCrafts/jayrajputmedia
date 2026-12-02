@@ -6,7 +6,7 @@ Customer login tokens are stored in browser `localStorage`, so customers stay si
 
 ## Wallet deposits
 
-Customers can top up with Cashfree or by scanning the PhonePe QR code (`public/images/bharatpe-qr.png`, UPI ID `6375063791@ybl`). PhonePe QR deposits require a UTR and remain pending until an administrator verifies the payment and approves the wallet credit. Submitting the UTR opens WhatsApp with a prefilled confirmation message; the deposit is not credited until it is verified.
+Customers can top up with Cashfree or by scanning the PhonePe QR code (`public/images/bharatpe-qr.png`, UPI ID `6375063791@ybl`). Cashfree credits are confirmed by the server through the order API and a signed `notify_url` webhook; duplicate notifications cannot credit the same order twice. PhonePe QR deposits require a UTR and remain pending until an administrator verifies the payment and approves the wallet credit. Submitting the UTR opens WhatsApp with a prefilled confirmation message; the deposit is not credited until it is verified. Administrators can manually credit a selected customer's wallet from **Admin Portal → Users → Add Funds**.
 
 ## Automatic order status updates
 

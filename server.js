@@ -2243,7 +2243,7 @@ app.post('/api/admin/users/:id/funds', authenticateToken, requireAdmin, async (r
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      `UPDATE users SET ${walletField} = ${walletField} + $1 WHERE id = $2 RETURNING id`,
+      `UPDATE users SET ${walletField} = COALESCE(${walletField}, 0) + $1 WHERE id = $2 RETURNING id`,
       [amount, req.params.id]
     );
     if (!result.rows.length) {
@@ -2519,7 +2519,7 @@ app.post('/api/admin/payments/:orderId/approve-upi', authenticateToken, requireA
     }
 
     const userUpdate = await client.query(
-      'UPDATE users SET wallet_inr = wallet_inr + $1 WHERE id = $2',
+      'UPDATE users SET wallet_inr = COALESCE(wallet_inr, 0) + $1 WHERE id = $2',
       [record.amount, record.user_id]
     );
     if (userUpdate.rowCount !== 1) {
@@ -2612,7 +2612,7 @@ app.post('/api/admin/payments/:orderId/refund', authenticateToken, requireAdmin,
     const newRefundedCents = refundedCents + amountCents;
 
     const userUpdate = await client.query(
-      `UPDATE users SET ${walletField} = ${walletField} + $1 WHERE id = $2`,
+      `UPDATE users SET ${walletField} = COALESCE(${walletField}, 0) + $1 WHERE id = $2`,
       [amount, record.user_id]
     );
     if (userUpdate.rowCount !== 1) {
@@ -3213,7 +3213,7 @@ async function creditVerifiedPayment(orderId, cashfreeStatus) {
       await client.query('ROLLBACK');
       return { credited: false, reason: 'Already credited', amount: record.rows[0].amount };
     }
-    await client.query(`UPDATE users SET ${walletField} = ${walletField} + $1 WHERE id = $2`, [record.rows[0].amount, record.rows[0].user_id]);
+    await client.query(`UPDATE users SET ${walletField} = COALESCE(${walletField}, 0) + $1 WHERE id = $2`, [record.rows[0].amount, record.rows[0].user_id]);
     await client.query('INSERT INTO transactions (user_id, amount, currency, payment_method) VALUES ($1, $2, $3, $4)', [record.rows[0].user_id, record.rows[0].amount, record.rows[0].currency, 'Cashfree']);
     await client.query('COMMIT');
     return { credited: true, amount: record.rows[0].amount, currency: record.rows[0].currency };
@@ -3270,7 +3270,7 @@ app.post('/api/cashfree/create-order', authenticateToken, async (req, res) => {
         payment_link: false,
         // Cashfree posts server-to-server here as well, so funds are credited
         // even if the customer closes the browser before returning
-        webhook_url: `${PUBLIC_URL}/api/cashfree/webhook`
+        notify_url: `${PUBLIC_URL}/api/cashfree/webhook`
       }
     };
 
@@ -3322,32 +3322,41 @@ app.get('/api/cashfree/verify-payment', async (req, res) => {
  */
 app.post('/api/cashfree/webhook', async (req, res) => {
   const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
-  const signature = req.get('x-cashfree-signature') || '';
-  const expected = crypto.createHmac('sha256', CASHFREE_CLIENT_SECRET).update(raw).digest('hex');
+  const timestamp = req.get('x-webhook-timestamp') || '';
+  const signature = req.get('x-webhook-signature') || '';
 
-  const timingSafeEqual = (a, b) => {
-    const bufA = Buffer.from(String(a));
-    const bufB = Buffer.from(String(b));
-    return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
-  };
+  if (!CASHFREE_CLIENT_SECRET) {
+    console.error('Cashfree webhook cannot be verified: client secret is not configured.');
+    return res.status(503).json({ success: false, error: 'Payment webhook is not configured.' });
+  }
+  if (!timestamp || !signature) {
+    return res.status(401).json({ success: false, error: 'Invalid signature' });
+  }
 
-  if (!signature || !timingSafeEqual(signature, expected)) {
+  const expectedSignature = crypto.createHmac('sha256', CASHFREE_CLIENT_SECRET)
+    .update(timestamp + raw.toString('utf8'), 'utf8')
+    .digest();
+  const suppliedSignature = Buffer.from(signature, 'base64');
+  if (suppliedSignature.length !== expectedSignature.length || !crypto.timingSafeEqual(suppliedSignature, expectedSignature)) {
     return res.status(401).json({ success: false, error: 'Invalid signature' });
   }
 
   try {
     const event = JSON.parse(raw.toString('utf8') || '{}');
     const data = event.data || {};
-    const orderId = data.order_id;
+    const orderId = data.order?.order_id || data.order_id;
 
     if (!orderId) return res.json({ success: true, ignored: true });
 
-    const status = data.order_status || event.type || 'UNKNOWN';
+    const response = await axios.get(`${CASHFREE_BASE_URL}/orders/${encodeURIComponent(orderId)}`, { headers: CASHFREE_HEADERS() });
+    const orderStatus = String(response.data.order_status || '').toUpperCase();
+    const paymentStatus = String(data.payment?.payment_status || '').toUpperCase();
 
-    if (status === 'PAID') {
+    if (orderStatus === 'PAID') {
       await creditVerifiedPayment(orderId, 'PAID');
-    } else if (['FAILED', 'CANCELLED'].includes(String(status).toUpperCase())) {
-      await pool.query("UPDATE payment_orders SET payment_status = $1, updated_at = CURRENT_TIMESTAMP WHERE order_id = $2 AND credited = 0", [String(status).toUpperCase(), orderId]);
+    } else if (['FAILED', 'CANCELLED', 'EXPIRED'].includes(orderStatus) || paymentStatus === 'FAILED') {
+      const status = ['FAILED', 'CANCELLED', 'EXPIRED'].includes(orderStatus) ? orderStatus : paymentStatus;
+      await pool.query("UPDATE payment_orders SET payment_status = $1, updated_at = CURRENT_TIMESTAMP WHERE order_id = $2 AND credited = 0", [status, orderId]);
     }
 
     res.json({ success: true });
