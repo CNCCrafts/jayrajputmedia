@@ -1988,7 +1988,7 @@
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700">
-              <p class="text-[10px] text-slate-400 font-bold uppercase">${s.pricing_type === 'per_unit' ? 'Rate per unit' : 'Rate per 1000'}</p>
+              <p class="text-[10px] text-slate-400 font-bold uppercase">${getPricingRateLabel(s)}</p>
               <p class="text-xl font-display font-black text-slate-900 dark:text-white mt-1">${symbol}${(s.rate_per_1000 * multiplier).toFixed(2)}</p>
             </div>
             <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700">
@@ -2779,7 +2779,7 @@
               
               <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-darkBorder">
                 <div>
-                  <p class="text-[10px] uppercase font-bold text-slate-400">${s.pricing_type === 'per_unit' ? 'Rate / Unit' : 'Rate / 1000'}</p>
+                  <p class="text-[10px] uppercase font-bold text-slate-400">${getPricingRateLabel(s)}</p>
                   <p class="text-lg font-display font-black text-slate-900 dark:text-white">${symbol}${(s.rate_per_1000 * multiplier).toFixed(2)}</p>
                 </div>
                 <div class="flex flex-wrap items-center justify-end gap-1.5">
@@ -2917,8 +2917,8 @@
 
       configureOrderFields('order', s);
       document.getElementById('displayServiceName').innerText = `${s.category} · ${s.name}`;
-      document.getElementById('displayRateLabel').innerText = s.pricing_type === 'per_unit' ? 'Rate / unit:' : 'Rate / 1000:';
-      document.getElementById('displayRate').innerText = `₹${s.rate_per_1000} ${s.pricing_type === 'per_unit' ? 'per unit' : 'per 1000'}`;
+      document.getElementById('displayRateLabel').innerText = `${getPricingRateLabel(s)}:`;
+      document.getElementById('displayRate').innerText = `₹${s.rate_per_1000} ${getPricingRateDescription(s)}`;
       document.getElementById('displayMinMax').innerText = `${s.min_quantity} - ${s.max_quantity}`;
       document.getElementById('displayDesc').innerText = s.description;
       calculateOrderCharge();
@@ -2935,7 +2935,7 @@
       if (activeCurrency === 'USD') { multiplier = 0.012; symbol = '$'; }
       if (activeCurrency === 'EUR') { multiplier = 0.011; symbol = '€'; }
 
-      const charge = (s.rate_per_1000 * multiplier * qty) / (s.pricing_type === 'per_unit' ? 1 : 1000);
+      const charge = calculateServiceCharge(s, qty, multiplier);
       document.getElementById('orderTotalCharge').innerText = `${symbol}${charge.toFixed(2)}`;
     }
 
@@ -2968,6 +2968,31 @@
       return c === 'USD' ? '$' : c === 'EUR' ? '€' : '₹';
     }
 
+    function getPricingRateLabel(service) {
+      if (service.pricing_type === 'fixed') return 'Fixed price / order';
+      if (service.pricing_type === 'per_unit') return 'Rate / unit';
+      if (service.pricing_type === 'custom') return `Rate / ${service.quantity_basis || 1000}`;
+      return 'Rate / 1000';
+    }
+
+    function getPricingRateDescription(service) {
+      if (service.pricing_type === 'fixed') return 'fixed price per order';
+      if (service.pricing_type === 'per_unit') return 'per unit';
+      if (service.pricing_type === 'custom') return `per ${service.quantity_basis || 1000} units`;
+      return 'per 1000';
+    }
+
+    function calculateServiceCharge(service, quantity, multiplier) {
+      const rate = Number(service.rate_per_1000) || 0;
+      if (service.pricing_type === 'fixed') return rate * multiplier;
+      const basis = service.pricing_type === 'per_unit'
+        ? 1
+        : service.pricing_type === 'custom'
+          ? Number(service.quantity_basis) || 1000
+          : 1000;
+      return (rate * multiplier * quantity) / basis;
+    }
+
     function showOrderSuccess(opts) {
       const s = opts.service || {};
       const sym = currencySymbol(opts.currency);
@@ -2980,7 +3005,7 @@
         ${opts.link ? `<div class="flex justify-between"><span class="text-slate-500 dark:text-slate-400">Target URL</span><a href="${opts.link}" target="_blank" rel="noopener noreferrer" class="text-fbBlue truncate max-w-[180px] block text-right">${opts.link}</a></div>` : ''}
         ${opts.phoneNumber ? `<div class="flex justify-between"><span class="text-slate-500 dark:text-slate-400">Phone Number</span><span>${opts.phoneNumber}</span></div>` : ''}
         <div class="flex justify-between"><span class="text-slate-500 dark:text-slate-400">Quantity</span><span class="font-mono text-slate-900 dark:text-white">${qty}</span></div>
-        <div class="flex justify-between"><span class="text-slate-500 dark:text-slate-400">Rate / ${s.pricing_type === 'per_unit' ? 'unit' : '1000'}</span><span class="font-mono text-slate-900 dark:text-white">${sym}${rate.toFixed(2)}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500 dark:text-slate-400">${getPricingRateLabel(s)}</span><span class="font-mono text-slate-900 dark:text-white">${sym}${rate.toFixed(2)}</span></div>
         <div class="border-t border-dashed border-slate-200 dark:border-slate-700 my-2"></div>
         <div class="flex justify-between"><span class="text-slate-600 dark:text-slate-300 font-semibold">Total Charged</span><span class="font-mono font-black text-lg text-fbBlue">${sym}${Number(opts.charge).toFixed(2)}</span></div>
         <div class="flex justify-between"><span class="text-slate-600 dark:text-slate-300 font-semibold">Wallet Balance After</span><span class="font-mono text-slate-900 dark:text-white">${sym}${Number(opts.remainingBalance || 0).toFixed(2)}</span></div>
@@ -3093,7 +3118,7 @@
       filtered.forEach(service => {
         const option = document.createElement('option');
         option.value = service.id;
-        option.textContent = `${service.category} - ${service.name} (₹${service.rate_per_1000}/${service.pricing_type === 'per_unit' ? 'unit' : '1000'})`;
+        option.textContent = `${service.category} - ${service.name} (₹${service.rate_per_1000} ${getPricingRateDescription(service)})`;
         select.append(option);
       });
       renderServiceDropdown('quickServiceSelect', 'quickServiceDropdown');
@@ -3127,7 +3152,7 @@
         <div class="space-y-1">
           <p><strong>Service:</strong> <span class="text-slate-900 dark:text-white font-medium">${s.name}</span></p>
           <p><strong>Category:</strong> <span class="text-slate-700 dark:text-slate-300">${s.category}</span></p>
-          <p><strong>${s.pricing_type === 'per_unit' ? 'Rate / unit:' : 'Rate / 1000:'}</strong> <span class="text-fbBlue dark:text-pink-400 font-bold">₹${s.rate_per_1000}</span></p>
+          <p><strong>${getPricingRateLabel(s)}:</strong> <span class="text-fbBlue dark:text-pink-400 font-bold">₹${s.rate_per_1000}</span></p>
           <p><strong>Min / Max:</strong> <span class="font-semibold text-slate-800 dark:text-white">${s.min_quantity} / ${s.max_quantity}</span></p>
           <p class="text-slate-500 italic">${s.description || 'Professional social media growth service with high retention and fast delivery.'}</p>
         </div>
@@ -3146,7 +3171,7 @@
 
       const multiplier = activeCurrency === 'USD' ? 0.012 : activeCurrency === 'EUR' ? 0.011 : 1;
       const symbol = activeCurrency === 'USD' ? '$' : activeCurrency === 'EUR' ? '€' : '₹';
-      const charge = (s.rate_per_1000 * multiplier * qty) / (s.pricing_type === 'per_unit' ? 1 : 1000);
+      const charge = calculateServiceCharge(s, qty, multiplier);
       document.getElementById('quickOrderTotal').innerText = `${symbol}${charge.toFixed(2)}`;
     }
 

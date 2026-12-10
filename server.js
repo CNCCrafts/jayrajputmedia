@@ -48,7 +48,7 @@ app.get('/', async (req, res, next) => {
 
   try {
     const result = await pool.query(
-      "SELECT id, category, name, rate_per_1000, pricing_type, description, image FROM services WHERE id = $1 AND status = 'active'",
+      "SELECT id, category, name, rate_per_1000, pricing_type, quantity_basis, description, image FROM services WHERE id = $1 AND status = 'active'",
       [serviceId]
     );
     if (!result.rows.length) return res.status(404).send('Package not found.');
@@ -70,10 +70,17 @@ app.get('/', async (req, res, next) => {
     } catch {
       imageUrl = new URL('/logo.png', PUBLIC_URL);
     }
+    const pricingDescription = service.pricing_type === 'fixed'
+      ? 'fixed price per order'
+      : service.pricing_type === 'per_unit'
+        ? 'per unit'
+        : service.pricing_type === 'custom'
+          ? `per ${service.quantity_basis} units`
+          : 'per 1,000';
     const description = [
       service.category,
       service.description,
-      `₹${Number(service.rate_per_1000).toFixed(2)} per ${service.pricing_type === 'per_unit' ? 'unit' : '1,000'}`
+      `₹${Number(service.rate_per_1000).toFixed(2)} ${pricingDescription}`
     ].filter(Boolean).join(' · ');
     const title = `${service.name} | Jay Rajput Media Power`;
     const indexPath = path.join(__dirname, 'public', 'index.html');
@@ -179,6 +186,7 @@ async function initDb() {
         name TEXT,
         rate_per_1000 REAL,
         pricing_type TEXT NOT NULL DEFAULT 'per_1000',
+        quantity_basis INTEGER NOT NULL DEFAULT 1000,
         min_quantity INTEGER,
         max_quantity INTEGER,
         description TEXT,
@@ -366,6 +374,7 @@ async function initializeAppData() {
   await addColumnIfMissing('services', 'image', 'TEXT');
   await addColumnIfMissing('services', 'admin_override', 'BOOLEAN DEFAULT false');
   await addColumnIfMissing('services', 'pricing_type', "TEXT NOT NULL DEFAULT 'per_1000'");
+  await addColumnIfMissing('services', 'quantity_basis', 'INTEGER NOT NULL DEFAULT 1000');
   await addColumnIfMissing('services', 'requires_target_url', 'BOOLEAN NOT NULL DEFAULT true');
   await addColumnIfMissing('services', 'requires_phone', 'BOOLEAN NOT NULL DEFAULT false');
   await addColumnIfMissing('orders', 'upstream_order_id', 'TEXT');
@@ -852,8 +861,15 @@ async function placeOrder(user, service, link, quantity, currency = 'INR', phone
   const multiplier = CURRENCY_MULTIPLIER[currency] ?? 1;
   const walletField = WALLET_BY_CURRENCY[currency] || 'wallet_inr';
   const rate = Number(service.rate_per_1000) || 0;
-  const quantityRate = service.pricing_type === 'per_unit' ? rate : rate / 1000;
-  const totalCost = parseFloat((quantityRate * multiplier * quantity).toFixed(2));
+  const quantityBasis = service.pricing_type === 'per_unit'
+    ? 1
+    : service.pricing_type === 'custom'
+      ? Number(service.quantity_basis)
+      : 1000;
+  const totalCost = parseFloat((
+    (service.pricing_type === 'fixed' ? rate : (rate * quantity) / quantityBasis)
+    * multiplier
+  ).toFixed(2));
 
   // Upstream (wholesale) cost of fulfilling this order, for margin reporting
   const supplierCost = service.cost_per_1000
@@ -1043,15 +1059,19 @@ app.get('/api/admin/services', authenticateToken, requireAdmin, async (req, res)
 app.post('/api/admin/services', authenticateToken, requireAdmin, async (req, res) => {
   const { category, name, rate_per_1000, min_quantity, max_quantity, description, image } = req.body;
   const pricingType = req.body.pricing_type || 'per_1000';
+  const quantityBasis = req.body.quantity_basis === undefined ? 1000 : Number(req.body.quantity_basis);
   const requiresTargetUrl = req.body.requires_target_url !== false;
   const requiresPhone = req.body.requires_phone === true;
-  if (!['per_1000', 'per_unit'].includes(pricingType)) {
-    return res.status(400).json({ error: 'Pricing type must be per 1,000 or per unit.' });
+  if (!['per_1000', 'per_unit', 'custom', 'fixed'].includes(pricingType)) {
+    return res.status(400).json({ error: 'Choose a supported package pricing type.' });
+  }
+  if (pricingType === 'custom' && (!Number.isSafeInteger(quantityBasis) || quantityBasis < 1)) {
+    return res.status(400).json({ error: 'Custom pricing quantity basis must be a positive whole number.' });
   }
   const info = await pool.query(
-    `INSERT INTO services (category, name, rate_per_1000, min_quantity, max_quantity, description, image, pricing_type, requires_target_url, requires_phone)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-    [category, name, rate_per_1000, min_quantity, max_quantity, description, image || null, pricingType, requiresTargetUrl, requiresPhone]
+    `INSERT INTO services (category, name, rate_per_1000, min_quantity, max_quantity, description, image, pricing_type, quantity_basis, requires_target_url, requires_phone)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [category, name, rate_per_1000, min_quantity, max_quantity, description, image || null, pricingType, quantityBasis, requiresTargetUrl, requiresPhone]
   );
   res.json({ success: true, id: info.rows[0].id });
 });
@@ -1062,6 +1082,7 @@ app.put('/api/admin/services/:id', authenticateToken, requireAdmin, async (req, 
   const min = Number(min_quantity);
   const max = Number(max_quantity);
   const pricingType = req.body.pricing_type || 'per_1000';
+  const quantityBasis = req.body.quantity_basis === undefined ? 1000 : Number(req.body.quantity_basis);
   const requiresTargetUrl = req.body.requires_target_url !== false;
   const requiresPhone = req.body.requires_phone === true;
   if (
@@ -1071,7 +1092,8 @@ app.put('/api/admin/services/:id', authenticateToken, requireAdmin, async (req, 
     || !Number.isInteger(min) || min < 1
     || !Number.isInteger(max) || max < min
     || typeof description !== 'string'
-    || !['per_1000', 'per_unit'].includes(pricingType)
+    || !['per_1000', 'per_unit', 'custom', 'fixed'].includes(pricingType)
+    || (pricingType === 'custom' && (!Number.isSafeInteger(quantityBasis) || quantityBasis < 1))
     || typeof req.body.requires_target_url !== 'boolean'
     || typeof req.body.requires_phone !== 'boolean'
     || !['active', 'inactive'].includes(status)
@@ -1082,12 +1104,12 @@ app.put('/api/admin/services/:id', authenticateToken, requireAdmin, async (req, 
   const updated = await pool.query(
     `UPDATE services
      SET category=$1, name=$2, rate_per_1000=$3, min_quantity=$4, max_quantity=$5,
-         description=$6, status=$7, image=$8, pricing_type=$9,
-         requires_target_url=$10, requires_phone=$11,
+         description=$6, status=$7, image=$8, pricing_type=$9, quantity_basis=$10,
+         requires_target_url=$11, requires_phone=$12,
          admin_override = CASE WHEN provider_id IS NOT NULL THEN true ELSE admin_override END
-     WHERE id = $12
+     WHERE id = $13
      RETURNING provider_id`,
-    [category.trim(), name.trim(), rate, min, max, description.trim(), status, image || null, pricingType, requiresTargetUrl, requiresPhone, req.params.id]
+    [category.trim(), name.trim(), rate, min, max, description.trim(), status, image || null, pricingType, quantityBasis, requiresTargetUrl, requiresPhone, req.params.id]
   );
   if (!updated.rowCount) return res.status(404).json({ error: 'Service not found.' });
   res.json({
@@ -2307,13 +2329,13 @@ app.patch('/api/admin/users/:id/suspend', authenticateToken, requireAdmin, async
 
 // ==================== SERVICES: duplicate + categories ====================
 app.post('/api/admin/services/:id/duplicate', authenticateToken, requireAdmin, async (req, res) => {
-  const original = await pool.query('SELECT category, name, rate_per_1000, pricing_type, min_quantity, max_quantity, description, image, status, requires_target_url, requires_phone FROM services WHERE id = $1', [req.params.id]);
+  const original = await pool.query('SELECT category, name, rate_per_1000, pricing_type, quantity_basis, min_quantity, max_quantity, description, image, status, requires_target_url, requires_phone FROM services WHERE id = $1', [req.params.id]);
   if (!original.rows.length) return res.status(404).json({ error: 'Service not found.' });
   const s = original.rows[0];
   const dup = await pool.query(
-    `INSERT INTO services (category, name, rate_per_1000, pricing_type, min_quantity, max_quantity, description, image, status, requires_target_url, requires_phone)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-    [s.category, `${s.name} (copy)`, s.rate_per_1000, s.pricing_type, s.min_quantity, s.max_quantity, s.description, s.image, s.status, s.requires_target_url, s.requires_phone]
+    `INSERT INTO services (category, name, rate_per_1000, pricing_type, quantity_basis, min_quantity, max_quantity, description, image, status, requires_target_url, requires_phone)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+    [s.category, `${s.name} (copy)`, s.rate_per_1000, s.pricing_type, s.quantity_basis, s.min_quantity, s.max_quantity, s.description, s.image, s.status, s.requires_target_url, s.requires_phone]
   );
   res.status(201).json({ service: dup.rows[0] });
 });

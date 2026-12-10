@@ -379,15 +379,22 @@
                 </div>
 
                 <div>
-                  <label class="text-xs uppercase font-bold text-slate-400 block mb-1">Rate (INR ₹)</label>
+                  <label id="svcRateLabel" for="svcRate" class="text-xs uppercase font-bold text-slate-400 block mb-1">Rate (INR ₹)</label>
                   <input type="number" step="0.01" id="svcRate" required placeholder="120.00" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white focus:border-gold outline-none">
                 </div>
                 <div id="svcPricingTypeGroup">
                   <label for="svcPricingType" class="text-xs uppercase font-bold text-slate-400 block mb-1">Price calculation</label>
-                  <select id="svcPricingType" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white focus:border-gold outline-none">
+                  <select id="svcPricingType" onchange="updatePricingFields()" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white focus:border-gold outline-none">
                     <option value="per_1000">Rate per 1,000</option>
                     <option value="per_unit">Rate per unit / day</option>
+                    <option value="custom">Custom rate per quantity</option>
+                    <option value="fixed">Fixed price per order</option>
                   </select>
+                </div>
+                <div id="svcQuantityBasisGroup" class="hidden">
+                  <label for="svcQuantityBasis" class="text-xs uppercase font-bold text-slate-400 block mb-1">Rate quantity basis</label>
+                  <input type="number" min="1" step="1" id="svcQuantityBasis" placeholder="500" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-white focus:border-gold outline-none">
+                  <p class="mt-1 text-[11px] text-slate-500">The entered rate applies to this many units.</p>
                 </div>
 
                 <div class="sm:col-span-2">
@@ -1462,7 +1469,7 @@
           <td class="p-3 font-semibold text-slate-200">${s.category}</td>
           <td class="p-3">${s.name}</td>
           <td class="p-3 text-slate-600 font-mono">${s.cost_per_1000 == null ? '—' : `₹${Number(s.cost_per_1000).toFixed(4)}`}</td>
-          <td class="p-3 text-gold font-mono font-bold">₹${Number(s.rate_per_1000).toFixed(4)}${s.pricing_type === 'per_unit' ? '/unit' : '/1k'}</td>
+          <td class="p-3 text-gold font-mono font-bold">₹${Number(s.rate_per_1000).toFixed(4)}${s.pricing_type === 'fixed' ? '/order' : s.pricing_type === 'per_unit' ? '/unit' : s.pricing_type === 'custom' ? `/${s.quantity_basis} units` : '/1k'}</td>
           <td class="p-3 text-xs text-slate-400">${s.min_quantity} - ${s.max_quantity}</td>
           <td class="p-3">${s.image
             ? `<div class="w-28 h-16 flex items-center justify-center bg-slate-950/60 rounded-lg overflow-hidden border border-slate-700"><img src="${s.image}" alt="${s.name}" loading="lazy" class="w-full h-full object-cover object-center" onerror="this.closest('div').innerHTML='<span class=\'text-slate-500 text-xs\'>none</span>'"></div>`
@@ -1557,6 +1564,7 @@
         image: document.getElementById('svcImage').value,
         status: document.getElementById('svcStatus').value || 'active',
         pricing_type: document.getElementById('svcPricingType').value,
+        quantity_basis: parseInt(document.getElementById('svcQuantityBasis').value, 10) || 1000,
         requires_target_url: document.getElementById('svcRequiresUrl').checked,
         requires_phone: document.getElementById('svcRequiresPhone').checked
       };
@@ -1591,6 +1599,7 @@
       document.getElementById('svcName').value = s.name;
       document.getElementById('svcRate').value = s.rate_per_1000;
       document.getElementById('svcPricingType').value = s.pricing_type || 'per_1000';
+      document.getElementById('svcQuantityBasis').value = s.quantity_basis || 1000;
       document.getElementById('svcMin').value = s.min_quantity;
       document.getElementById('svcMax').value = s.max_quantity;
       document.getElementById('svcDesc').value = s.description;
@@ -1600,6 +1609,7 @@
       document.getElementById('svcStatusGroup').classList.toggle('hidden', !s.provider_id);
       document.getElementById('svcPricingTypeGroup').classList.toggle('hidden', Boolean(s.provider_id));
       document.getElementById('svcOrderRequirementsGroup').classList.toggle('hidden', Boolean(s.provider_id));
+      updatePricingFields();
       document.getElementById('svcInlineFile').value = '';
       document.getElementById('svcLocalPreviewWrap').classList.add('hidden');
       const imageSelect = document.getElementById('svcImage');
@@ -1625,12 +1635,24 @@
       document.getElementById('svcOrderRequirementsGroup').classList.remove('hidden');
       document.getElementById('svcStatus').value = 'active';
       document.getElementById('svcPricingType').value = 'per_1000';
+      document.getElementById('svcQuantityBasis').value = '1000';
+      updatePricingFields();
       document.getElementById('svcRequiresUrl').checked = true;
       document.getElementById('svcRequiresPhone').checked = false;
       document.getElementById('formHeading').innerHTML = `<i class="fa-solid fa-circle-plus"></i><span>Add New In-House Package</span>`;
       document.getElementById('submitBtn').innerText = 'Save & Publish In-House Package';
       document.getElementById('cancelEditBtn').classList.add('hidden');
       updateImagePreview();
+    }
+
+    function updatePricingFields() {
+      const pricingType = document.getElementById('svcPricingType').value;
+      const rateLabel = document.getElementById('svcRateLabel');
+      const basisGroup = document.getElementById('svcQuantityBasisGroup');
+      const basisInput = document.getElementById('svcQuantityBasis');
+      basisGroup.classList.toggle('hidden', pricingType !== 'custom' || document.getElementById('svcPricingTypeGroup').classList.contains('hidden'));
+      basisInput.required = pricingType === 'custom';
+      rateLabel.textContent = pricingType === 'fixed' ? 'Fixed price per order (INR ₹)' : 'Rate (INR ₹)';
     }
 
     async function deleteService(id) {
