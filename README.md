@@ -1,5 +1,9 @@
 # jayrajputmedia
 
+## Search indexing
+
+The public homepage uses `https://www.jayrajputmediapower.com/` as its canonical URL. `public/robots.txt` points crawlers to `public/sitemap.xml`; after deploying, submit `https://www.jayrajputmediapower.com/sitemap.xml` in Google Search Console. If the deployment sets `PUBLIC_URL`, set it to `https://www.jayrajputmediapower.com` so generated links use the same host.
+
 ## Customer login persistence
 
 Customer login tokens are stored in browser `localStorage`, so customers stay signed in after a page refresh or payment-provider redirect. New customer tokens do not expire automatically; the Logout button clears the token from that browser. Existing, still-valid seven-day tokens are renewed when the customer profile loads. Customers should log out on shared devices.

@@ -3195,7 +3195,7 @@ const CASHFREE_BASE_URL = process.env.CASHFREE_BASE_URL || 'https://api.cashfree
 const CASHFREE_API_VERSION = process.env.CASHFREE_API_VERSION || '2023-08-01';
 // Cashfree rejects non-https return URLs, so the public origin is configured
 // explicitly rather than derived from the incoming request.
-const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://jayrajputmediapower.com').replace(/\/+$/, '');
+const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://www.jayrajputmediapower.com').replace(/\/+$/, '');
 
 const CASHFREE_HEADERS = () => ({
   'x-client-id': CASHFREE_CLIENT_ID,
@@ -3410,9 +3410,12 @@ app.get('/admin', (req, res) => {
 app.get('*', (req, res) => {
   const indexPath = path.join(__dirname, 'public', 'index.html');
   console.log('Serving index.html from:', indexPath);
-  res.sendFile(indexPath).catch(err => {
+  res.sendFile(indexPath, err => {
+    if (!err) return;
     console.error('Failed to serve index.html:', err);
-    res.status(500).json({ error: 'Failed to serve index.html', path: indexPath });
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Failed to serve index.html', path: indexPath });
+    }
   });
 });
 
