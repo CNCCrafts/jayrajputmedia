@@ -1196,8 +1196,15 @@ app.delete('/api/admin/services', authenticateToken, requireAdmin, async (req, r
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const providerId = body.provider_id;
   const category = body.category;
+  const providerServicesOnly = body.provider_services === true;
 
-  if (providerId === 'inhouse') {
+  if (providerServicesOnly && (providerId !== undefined || category !== undefined)) {
+    return res.status(400).json({ error: 'Delete all provider services cannot be combined with provider or platform filters.' });
+  }
+
+  if (providerServicesOnly) {
+    conditions.push('provider_id IS NOT NULL');
+  } else if (providerId === 'inhouse') {
     conditions.push('provider_id IS NULL');
   } else if (providerId !== undefined && providerId !== 'all') {
     if (!/^\d+$/.test(String(providerId)) || !Number.isSafeInteger(Number(providerId)) || Number(providerId) < 1) {
@@ -1235,7 +1242,7 @@ app.delete('/api/admin/services', authenticateToken, requireAdmin, async (req, r
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('Admin bulk service deletion failed:', error);
-    res.status(500).json({ error: 'Could not delete filtered services.' });
+    res.status(500).json({ error: providerServicesOnly ? 'Could not delete provider services.' : 'Could not delete filtered services.' });
   } finally {
     client.release();
   }
