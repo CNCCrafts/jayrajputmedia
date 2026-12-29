@@ -526,7 +526,12 @@
               <section class="min-w-0 rounded-2xl border border-slate-800 overflow-hidden">
                 <div class="flex items-center justify-between gap-3 bg-slate-900 px-4 py-3">
                   <h3 class="text-sm font-bold text-white">Provider Services</h3>
-                  <span id="providerServiceCount" class="text-xs text-slate-400">0 services</span>
+                  <div class="flex items-center gap-3">
+                    <span id="providerServiceCount" class="text-xs text-slate-400">0 services</span>
+                    <button id="deleteAllProviderServicesButton" type="button" onclick="deleteAllProviderServices()" disabled class="rounded-lg border border-red-500/40 bg-red-600/10 px-3 py-1.5 text-[11px] font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
+                      <i class="fa-solid fa-trash-can mr-1"></i> Delete all
+                    </button>
+                  </div>
                 </div>
                 <div class="overflow-x-auto">
                   <table class="w-full min-w-[760px] text-left text-sm text-slate-300">
@@ -1495,6 +1500,7 @@
       const deleteButton = document.getElementById('deleteFilteredServicesButton');
       deleteButton.disabled = !hasFilter || filteredServices.length === 0;
       deleteButton.title = hasFilter ? `${filteredServices.length} matching service(s)` : 'Choose a provider or platform first';
+      document.getElementById('deleteAllProviderServicesButton').disabled = !adminServicesList.some(service => service.provider_id);
     }
 
     function getFilteredAdminServices() {
@@ -1545,6 +1551,31 @@
         await loadAdminServices();
       } catch (err) {
         alert('Bulk delete failed: ' + err.message);
+        renderFilteredAdminServices();
+      }
+    }
+
+    async function deleteAllProviderServices() {
+      const providerServiceCount = adminServicesList.filter(service => service.provider_id).length;
+      if (!providerServiceCount) return alert('There are no provider services to delete.');
+      if (!confirm(`Permanently delete all ${providerServiceCount} provider service(s) from the catalog? In-house packages and provider records will remain. This cannot be undone.`)) return;
+
+      const token = localStorage.getItem('jr_admin_token');
+      const deleteButton = document.getElementById('deleteAllProviderServicesButton');
+      deleteButton.disabled = true;
+
+      try {
+        const response = await fetch('/api/admin/services', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ provider_services: true })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not delete provider services.');
+        alert(`Deleted ${data.deleted} provider service(s).`);
+        await loadAdminServices();
+      } catch (err) {
+        alert('Delete all provider services failed: ' + err.message);
         renderFilteredAdminServices();
       }
     }
